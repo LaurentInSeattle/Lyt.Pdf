@@ -1,0 +1,8 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="Lyt.PdfToImage/Lyt.PdfToImage.csproj" Id="2f089f5f-8d8e-465d-b90a-3845d9fd0ce0">
+    <Platform Project="x64" />
+  </Project>
+</Solution>
