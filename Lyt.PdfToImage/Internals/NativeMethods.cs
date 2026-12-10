@@ -63,9 +63,7 @@ internal static partial class NativeMethods
 
     private static IntPtr _downloadHintsPtr;
 
-    /// <summary>
-    /// Creates an availability provider over a .NET Stream.
-    /// </summary>
+    /// <summary> Creates an availability provider over a .NET Stream. </summary>
     /// <param name="length">The validated length of the registered stream.</param>
     /// <param name="id">The id the stream is registered under.</param>
     /// <param name="fileAccessState">Native FPDF_FILEACCESS storage retained for the provider lifetime. Pass to <see cref="Avail_Destroy"/> after closing the document.</param>
@@ -77,7 +75,6 @@ internal static partial class NativeMethods
         try
         {
             IntPtr avail;
-
             lock (LockString)
             {
                 avail = Imports.FPDFAvail_Create(GetFileAvailPointer(), fileAccessState);
@@ -103,7 +100,7 @@ internal static partial class NativeMethods
     {
         lock (LockString)
         {
-            var document = Avail_GetDocumentCore(avail, password);
+            nint document = Avail_GetDocumentCore(avail, password);
             error = document == IntPtr.Zero ? GetLastErrorCore() : FPDF_ERR.SUCCESS;
             return document;
         }
@@ -133,7 +130,7 @@ internal static partial class NativeMethods
 
     private static unsafe IntPtr AllocateAvailabilityStruct<T>(T value) where T : unmanaged
     {
-        var ptr = Marshal.AllocHGlobal(sizeof(T));
+        nint ptr = Marshal.AllocHGlobal(sizeof(T));
 
         try
         {
@@ -215,7 +212,7 @@ internal static partial class NativeMethods
     {
         lock (LockString)
         {
-            var page = Imports.FPDF_LoadPage(document, page_index);
+            nint page = Imports.FPDF_LoadPage(document, page_index);
             // FPDF_LoadPage does not update FPDF_GetLastError
             error = page == IntPtr.Zero ? FPDF_ERR.UNKNOWN : FPDF_ERR.SUCCESS;
             return page;
@@ -274,7 +271,7 @@ internal static partial class NativeMethods
     {
         lock (LockString)
         {
-            var bitmap = Imports.FPDFBitmap_CreateEx(width, height, (int)format, first_scan, stride);
+            nint bitmap = Imports.FPDFBitmap_CreateEx(width, height, (int)format, first_scan, stride);
             // FPDFBitmap_CreateEx does not update FPDF_GetLastError
             error = bitmap == IntPtr.Zero ? FPDF_ERR.UNKNOWN : FPDF_ERR.SUCCESS;
             return bitmap;

@@ -1,43 +1,43 @@
-﻿namespace PDFtoImage.Internals; 
+﻿namespace PDFtoImage.Internals;
 
 internal sealed class PdfFile : IDisposable
 {
-    private IntPtr _document;
-    private IntPtr _form;
-    private bool _disposed;
+    private IntPtr document;
+    private IntPtr form;
+    private bool disposed;
 
     // PDFium retains the FPDF_FORMFILLINFO pointer until the form handle is closed.
-    private IntPtr _formFillInfoPtr;
-    private readonly int _id;
-    private Stream? _stream;
-    private readonly bool _disposeStream;
+    private IntPtr formFillInfoPtr;
+    private readonly int id;
+    private MemoryStream? memoryStream;
+    private readonly bool disposeStream;
 
     // Keep the availability provider, its native FPDF_FILEACCESS storage and the
     // StreamManager registration alive until the document has been closed. Availability-backed
     // PDFium parsing may continue to use the file-access callbacks while the document is alive.
-    private IntPtr _avail;
-    private IntPtr _fileAccessState;
+    private IntPtr availabityProvider;
+    private IntPtr fileAccessState;
 
-    public PdfFile(Stream stream, string? password, bool disposeStream)
+    public PdfFile(MemoryStream stream, string? password, bool disposeStream)
     {
-        _stream = stream ?? throw new ArgumentNullException(nameof(stream));
-        _disposeStream = disposeStream;
+        this.memoryStream = stream;
+        this.disposeStream = disposeStream;
 
         try
         {
-            if (!_stream.CanRead)
+            if (!this.memoryStream.CanRead)
             {
                 throw new ArgumentException("The given stream does not support reading.", nameof(stream));
             }
 
-            if (!_stream.CanSeek)
+            if (!this.memoryStream.CanSeek)
             {
                 throw new ArgumentException("The given stream does not support seeking.", nameof(stream));
             }
 
             // Read Length only once. Besides validating the stream, this exact value is passed
             // to FPDF_FILEACCESS so custom streams cannot report a different length later.
-            var length = _stream.Length;
+            long length = this.memoryStream.Length;
 
             if (length > uint.MaxValue)
             {
@@ -53,12 +53,9 @@ internal sealed class PdfFile : IDisposable
             }
 
             PdfLibrary.EnsureLoaded();
-
-            _id = StreamManager.Register(stream);
-
-            _avail = NativeMethods.Avail_Create(length, _id, out _fileAccessState);
-
-            if (_avail == IntPtr.Zero)
+            this.id = StreamManager.Register(stream);
+            this.availabityProvider = NativeMethods.Avail_Create(length, this.id, out this.fileAccessState);
+            if (this.availabityProvider == IntPtr.Zero)
             {
                 throw new PdfUnknownException();
             }
@@ -67,11 +64,9 @@ internal sealed class PdfFile : IDisposable
             // PDFtoImage only exposes a complete seekable stream, so IsDataAvail always reports
             // requested ranges as present and download hints cannot cause additional data to
             // arrive. Keep GetDocument() as the conclusive open/error operation.
-            _ = NativeMethods.Avail_IsDocAvail(_avail);
-
-            _document = NativeMethods.Avail_GetDocument(_avail, password, out var error);
-
-            if (_document == IntPtr.Zero)
+            _ = NativeMethods.Avail_IsDocAvail(this.availabityProvider);
+            this.document = NativeMethods.Avail_GetDocument(this.availabityProvider, password, out var error);
+            if (this.document == IntPtr.Zero)
             {
                 throw PdfException.CreateException(error) ?? new PdfUnknownException();
             }
@@ -79,13 +74,12 @@ internal sealed class PdfFile : IDisposable
             // Let the same availability context process form-related data before initializing
             // the form-fill environment. PDF_FORM_NOTEXIST is a normal result, and there is no
             // download cycle to drive because the complete stream is already available.
-            _ = NativeMethods.Avail_IsFormAvail(_avail);
-
-            (_form, _formFillInfoPtr) = CreateFormEnvironment(_document);
+            _ = NativeMethods.Avail_IsFormAvail(this.availabityProvider);
+            (this.form, this.formFillInfoPtr) = CreateFormEnvironment(this.document);
         }
         catch
         {
-            Dispose();
+            this.Dispose();
             throw;
         }
     }
@@ -93,15 +87,11 @@ internal sealed class PdfFile : IDisposable
     private static unsafe (IntPtr form, IntPtr formFillInfoPtr) CreateFormEnvironment(IntPtr document)
     {
         var ffi = new NativeMethods.FPDF_FORMFILLINFO(1);
-
-        var formFillInfoPtr = Marshal.AllocHGlobal(sizeof(NativeMethods.FPDF_FORMFILLINFO));
-
+        nint formFillInfoPtr = Marshal.AllocHGlobal(sizeof(NativeMethods.FPDF_FORMFILLINFO));
         try
         {
             *(NativeMethods.FPDF_FORMFILLINFO*)formFillInfoPtr = ffi;
-
-            var form = NativeMethods.Doc_InitFormFillEnvironment(document, formFillInfoPtr);
-
+            nint form = NativeMethods.Doc_InitFormFillEnvironment(document, formFillInfoPtr);
             if (form == IntPtr.Zero)
             {
                 throw new PdfUnknownException();
@@ -136,34 +126,31 @@ internal sealed class PdfFile : IDisposable
         }
     }
 
-    public void RenderPDFPageToBitmap(int pageNumber, IntPtr bitmapHandle, int boundsOriginX, int boundsOriginY, int boundsWidth, int boundsHeight, int rotate, NativeMethods.FPDFRenderFlags flags, bool renderFormFill)
+    public void RenderPDFPageToBitmap(
+        int pageNumber, IntPtr bitmapHandle, int boundsOriginX, int boundsOriginY, int boundsWidth, int boundsHeight,
+        int rotate, NativeMethods.FPDFRenderFlags flags, bool renderFormFill)
     {
-        ThrowIfDisposed();
-
-        using var pageData = new PageData(this, pageNumber);
-
+        this.ThrowIfDisposed();
+        using PageData pageData = new(this, pageNumber);
         NativeMethods.RenderPageBitmap(bitmapHandle, pageData.Page, boundsOriginX, boundsOriginY, boundsWidth, boundsHeight, rotate, flags);
-
         if (renderFormFill)
         {
-            NativeMethods.RemoveFormFieldHighlight(_form);
-            NativeMethods.FFLDraw(_form, bitmapHandle, pageData.Page, boundsOriginX, boundsOriginY, boundsWidth, boundsHeight, rotate, flags);
+            NativeMethods.RemoveFormFieldHighlight(this.form);
+            NativeMethods.FFLDraw(this.form, bitmapHandle, pageData.Page, boundsOriginX, boundsOriginY, boundsWidth, boundsHeight, rotate, flags);
         }
     }
 
     public int GetPageCount()
     {
-        ThrowIfDisposed();
-
-        return NativeMethods.GetPageCount(_document);
+        this.ThrowIfDisposed();
+        return NativeMethods.GetPageCount(this.document);
     }
 
     public SizeF GetPDFDocInfo(int pageNumber)
     {
-        ThrowIfDisposed();
-
-        ResolvePage(pageNumber);
-        if (NativeMethods.GetPageSizeByIndex(_document, pageNumber, out double width, out double height))
+        this.ThrowIfDisposed();
+        this.ResolvePage(pageNumber);
+        if (NativeMethods.GetPageSizeByIndex(this.document, pageNumber, out double width, out double height))
         {
             return new SizeF((float)width, (float)height);
         }
@@ -173,9 +160,8 @@ internal sealed class PdfFile : IDisposable
 
     private IntPtr LoadPage(int pageNumber)
     {
-        ResolvePage(pageNumber);
-
-        var page = NativeMethods.LoadPage(_document, pageNumber, out var error);
+        this.ResolvePage(pageNumber);
+        nint page = NativeMethods.LoadPage(this.document, pageNumber, out var error);
         if (page != IntPtr.Zero)
         {
             return page;
@@ -193,35 +179,35 @@ internal sealed class PdfFile : IDisposable
     {
         if (pageNumber >= 0)
         {
-            _ = NativeMethods.Avail_IsPageAvail(_avail, pageNumber);
+            _ = NativeMethods.Avail_IsPageAvail(this.availabityProvider, pageNumber);
         }
     }
 
     public void Dispose()
     {
-        if (_disposed)
+        if (this.disposed)
         {
             return;
         }
 
-        _disposed = true;
-        Cleanup();
+        this.disposed = true;
+        this.Cleanup();
     }
 
     private void Cleanup()
     {
         try
         {
-            DestroyFormEnvironment(ref _form, ref _formFillInfoPtr);
+            DestroyFormEnvironment(ref this.form, ref this.formFillInfoPtr);
         }
         finally
         {
             try
             {
-                if (_document != IntPtr.Zero)
+                if (this.document != IntPtr.Zero)
                 {
-                    NativeMethods.CloseDocument(_document);
-                    _document = IntPtr.Zero;
+                    NativeMethods.CloseDocument(this.document);
+                    this.document = IntPtr.Zero;
                 }
             }
             finally
@@ -231,20 +217,20 @@ internal sealed class PdfFile : IDisposable
                     // The document uses the availability provider's file-access callbacks.
                     // Close the document first, then destroy the provider, and only then release
                     // the unmanaged FPDF_FILEACCESS storage passed to FPDFAvail_Create().
-                    if (_avail != IntPtr.Zero || _fileAccessState != IntPtr.Zero)
+                    if (this.availabityProvider != IntPtr.Zero || this.fileAccessState != IntPtr.Zero)
                     {
-                        NativeMethods.Avail_Destroy(_avail, _fileAccessState);
-                        _avail = IntPtr.Zero;
-                        _fileAccessState = IntPtr.Zero;
+                        NativeMethods.Avail_Destroy(this.availabityProvider, this.fileAccessState);
+                        this.availabityProvider = IntPtr.Zero;
+                        this.fileAccessState = IntPtr.Zero;
                     }
                 }
                 finally
                 {
-                    StreamManager.Unregister(_id);
+                    StreamManager.Unregister(this.id);
 
-                    var stream = _stream;
-                    _stream = null;
-                    if (_disposeStream)
+                    var stream = this.memoryStream;
+                    this.memoryStream = null;
+                    if (this.disposeStream)
                     {
                         stream?.Dispose();
                     }
@@ -253,12 +239,12 @@ internal sealed class PdfFile : IDisposable
         }
     }
 
-    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);    
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(this.disposed, this);
 
     private sealed class PageData : IDisposable
     {
-        private readonly IntPtr _form;
-        private bool _disposed;
+        private readonly IntPtr form;
+        private bool disposed;
 
         public IntPtr Page { get; private set; }
 
@@ -268,36 +254,33 @@ internal sealed class PdfFile : IDisposable
 
         public PageData(PdfFile file, int pageNumber)
         {
-            var page = file.LoadPage(pageNumber);
-            _form = file._form;
-
             try
             {
-                Page = page;
-                NativeMethods.OnAfterLoadPage(Page, _form);
+                nint page = file.LoadPage(pageNumber);
+                this.form = file.form;
+                this.Page = page;
+                NativeMethods.OnAfterLoadPage(this.Page, this.form);
 
-                Width = NativeMethods.GetPageWidth(Page);
-                Height = NativeMethods.GetPageHeight(Page);
+                this.Width = NativeMethods.GetPageWidth(this.Page);
+                this.Height = NativeMethods.GetPageHeight(this.Page);
             }
             catch
             {
-                Dispose();
+                this.Dispose();
                 throw;
             }
         }
 
         public void Dispose()
         {
-            if (_disposed)
+            if (this.disposed)
             {
                 return;
             }
 
-            var page = Page;
-
-            Page = IntPtr.Zero;
-            _disposed = true;
-
+            nint page = this.Page;
+            this.Page = IntPtr.Zero;
+            this.disposed = true;
             if (page == IntPtr.Zero)
             {
                 return;
@@ -305,7 +288,7 @@ internal sealed class PdfFile : IDisposable
 
             try
             {
-                NativeMethods.Form_OnBeforeClosePage(page, _form);
+                NativeMethods.Form_OnBeforeClosePage(page, this.form);
             }
             finally
             {

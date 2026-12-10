@@ -1,59 +1,43 @@
-using System;
+namespace PDFtoImage.Internals; 
 
-namespace PDFtoImage.Internals
+internal sealed class PdfLibrary : IDisposable
 {
-    internal sealed class PdfLibrary : IDisposable
+    private static readonly Lock syncRoot = new();
+    private static PdfLibrary? library;
+
+    private bool initialized;
+
+    public static void EnsureLoaded()
     {
-#if NET9_0_OR_GREATER
-        private static readonly System.Threading.Lock _syncRoot = new();
-#else
-        private static readonly object _syncRoot = new();
-#endif
-        private static PdfLibrary? _library;
-#if NETSTANDARD2_0
-        // .NET Framework and classic Mono define System.Object in mscorlib.
-        private static readonly bool _preloadPdfium = typeof(object).Assembly.GetName().Name == "mscorlib";
-#endif
-
-        private bool _initialized;
-
-        public static void EnsureLoaded()
+        lock (syncRoot)
         {
-            lock (_syncRoot)
+            library ??= new PdfLibrary();
+        }
+    }
+
+    private PdfLibrary()
+    {
+        NativeMethods.InitLibrary();
+        this.initialized = true;
+    }
+
+    // PDFium is shared by all AppDomains/load contexts.
+    // Only an explicit shutdown, after all native objects have been closed, may destroy its global state.
+    public void Dispose()
+    {
+        lock (syncRoot)
+        {
+            if (!this.initialized)
             {
-#if NETSTANDARD2_0
-                // The loader probes the architecture directories populated by the PDFium package.
-                if (_library is null && _preloadPdfium)
-                    LibraryLoader.LoadLocalLibrary<PdfDocument>("pdfium");
-#endif
-                _library ??= new PdfLibrary();
+                return;
             }
-        }
 
-        private PdfLibrary()
-        {
-            NativeMethods.InitLibrary();
-            _initialized = true;
-        }
+            NativeMethods.DestroyLibrary();
+            this.initialized = false;
 
-        // PDFium is shared by all AppDomains/load contexts.
-        // Only an explicit shutdown, after all native objects have been closed, may destroy its global state.
-        public void Dispose()
-        {
-            lock (_syncRoot)
+            if (ReferenceEquals(library, this))
             {
-                if (!_initialized)
-                {
-                    return;
-                }
-
-                NativeMethods.DestroyLibrary();
-                _initialized = false;
-
-                if (ReferenceEquals(_library, this))
-                {
-                    _library = null;
-                }
+                library = null;
             }
         }
     }

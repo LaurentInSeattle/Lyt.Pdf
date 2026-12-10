@@ -2,38 +2,38 @@
 
 internal static class StreamManager
 {
-    private static readonly Lock _syncRoot = new();
-    private static int _nextId = 1;
-    private static readonly Dictionary<int, Stream> _files = [];
+    private static readonly Lock syncRoot = new();
+    private static int nextId = 1;
+    private static readonly Dictionary<int, MemoryStream> files = [];
 
-    public static int Register(Stream stream)
+    public static int Register(MemoryStream stream)
     {
-        if (stream == null)
+        lock (syncRoot)
         {
-            throw new ArgumentNullException(nameof(stream));
-        }
-
-        lock (_syncRoot)
-        {
-            int id = _nextId++;
-            _files.Add(id, stream);
+            int id = nextId++;
+            files.Add(id, stream);
             return id;
         }
     }
 
     public static void Unregister(int id)
     {
-        lock (_syncRoot)
+        lock (syncRoot)
         {
-            _files.Remove(id);
+            files.Remove(id);
         }
     }
 
-    public static Stream? Get(int id)
+    public static MemoryStream Get(int id)
     {
-        lock (_syncRoot)
+        lock (syncRoot)
         {
-            _files.TryGetValue(id, out Stream? stream);
+            files.TryGetValue(id, out MemoryStream? stream);
+            if (stream is null)
+            {
+                throw new InvalidOperationException($"Stream with id {id} is not registered.");
+            }
+
             return stream;
         }
     }

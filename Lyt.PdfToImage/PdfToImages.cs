@@ -8,7 +8,7 @@ public static class PdfToImages
     /// <param name="leaveOpen"><see langword="true"/> to leave the <paramref name="pdfStream"/> open after the PDF document is loaded; otherwise, <see langword="false"/>.</param>
     /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
     /// <returns>The page count of the given PDF.</returns>
-    public static int GetPageCount(this Stream pdfStream, bool leaveOpen = false, string? password = null)
+    public static int GetPageCount(this MemoryStream pdfStream, bool leaveOpen = false, string? password = null)
     {
         using var pdfDocument = PdfDocument.Load(pdfStream, password, !leaveOpen);
         return pdfDocument.PageSizes.Count;
@@ -19,7 +19,7 @@ public static class PdfToImages
     /// <param name="leaveOpen"><see langword="true"/> to leave the <paramref name="pdfStream"/> open after the PDF document is loaded; otherwise, <see langword="false"/>.</param>
     /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
     /// <returns>The page sizes containing width and height.</returns>
-    public static IList<SizeF> GetPageSizes(this Stream pdfStream, bool leaveOpen = false, string? password = null)
+    public static IList<SizeF> GetPageSizes(this MemoryStream pdfStream, bool leaveOpen = false, string? password = null)
     {
         using var pdfDocument = PdfDocument.Load(pdfStream, password, !leaveOpen);
         return pdfDocument.PageSizes.ToList().AsReadOnly();
@@ -31,11 +31,11 @@ public static class PdfToImages
     /// <param name="leaveOpen"><see langword="true"/> to leave the <paramref name="pdfStream"/> open after the PDF document is loaded; otherwise, <see langword="false"/>.</param>
     /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
     /// <returns>The page size containing width and height.</returns>
-    public static SizeF GetPageSize(this Stream pdfStream, Index page = default, bool leaveOpen = false, string? password = null)
+    public static SizeF GetPageSize(this MemoryStream pdfStream, Index page = default, bool leaveOpen = false, string? password = null)
     {
         using var pdfDocument = PdfDocument.Load(pdfStream, password, !leaveOpen);
-        var pageCount = pdfDocument.PageSizes.Count;
-        var offset = page.GetOffset(pageCount);
+        int pageCount = pdfDocument.PageSizes.Count;
+        int offset = page.GetOffset(pageCount);
 
         if (offset < 0 || offset >= pageCount)
         {
@@ -52,15 +52,15 @@ public static class PdfToImages
     /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
     /// <param name="options">Additional options for PDF rendering.</param>
     /// <returns>The rendered PDF page as an image.</returns>
-    public static SKBitmap SingleImage(this Stream pdfStream, Index page = default, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
+    public static SKBitmap SingleImage(this MemoryStream pdfStream, Index page = default, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
     {
         options ??= RenderOptions.Default;
         SKBitmap? bitmap = null;
         try
         {
             using var pdfDocument = PdfDocument.Load(pdfStream, password, !leaveOpen);
-            var pageCount = pdfDocument.PageSizes.Count;
-            var offset = page.GetOffset(pageCount);
+            int pageCount = pdfDocument.PageSizes.Count;
+            int offset = page.GetOffset(pageCount);
 
             if (offset < 0 || offset >= pageCount)
             {
@@ -83,7 +83,7 @@ public static class PdfToImages
     /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
     /// <param name="options">Additional options for PDF rendering.</param>
     /// <returns>The rendered PDF pages as images.</returns>
-    public static List<SKBitmap> AllImages(this Stream pdfStream, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
+    public static List<SKBitmap> AllImages(this MemoryStream pdfStream, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
     {
         options ??= RenderOptions.Default;
         using var pdfDocument = PdfDocument.Load(pdfStream, password, disposeStream: false);
@@ -104,7 +104,7 @@ public static class PdfToImages
     /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
     /// <param name="options">Additional options for PDF rendering.</param>
     /// <returns>The rendered PDF pages as images.</returns>
-    public static async IAsyncEnumerable<SKBitmap> AllImagesAsync(this Stream pdfStream, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
+    public static async IAsyncEnumerable<SKBitmap> AllImagesAsync(this MemoryStream pdfStream, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
     {
         options ??= RenderOptions.Default;
         using var pdfDocument = PdfDocument.Load(pdfStream, password, disposeStream: false);
@@ -123,13 +123,13 @@ public static class PdfToImages
     /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
     /// <param name="options">Additional options for PDF rendering.</param>
     /// <returns>The rendered PDF pages as images.</returns>
-    public static List<SKBitmap> SelectedImages(this Stream pdfStream, IEnumerable<int> pages, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
+    public static List<SKBitmap> SelectedImages(this MemoryStream pdfStream, IEnumerable<int> pages, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
     {
         options ??= RenderOptions.Default;
         using var ownedStream = leaveOpen ? null : pdfStream;
-        var validatedPages = pages.ToArray();
+        int[] validatedPages = pages.ToArray();
         using var pdfDocument = PdfDocument.Load(pdfStream, password, disposeStream: false);
-        var pageCount = pdfDocument.PageSizes.Count;
+        int pageCount = pdfDocument.PageSizes.Count;
 
         if (validatedPages.Any(p => p < 0 || p >= pageCount))
         {
@@ -147,21 +147,17 @@ public static class PdfToImages
     }
 
     private static SKBitmap Render(this PdfDocument pdfDocument, int page, RenderOptions options)
-    {
-        NativeMethods.FPDFRenderFlags renderFlags = PdfDocument.GetRenderFlags(options); 
-        return pdfDocument.Render(
+        =>pdfDocument.RenderPage(
                 page,
-                options.Width,
+                options.Width,  
                 options.Height,
                 options.Dpi,
                 options.Dpi,
                 options.Rotation,
-                renderFlags,
+                options.GetRenderFlags(),
                 options.WithFormFill,
                 options.BackgroundColor ?? SKColors.White,
                 options.Bounds,
-                options.UseTiling,
                 options.WithAspectRatio,
                 options.DpiRelativeToBounds);
-    }
 }
