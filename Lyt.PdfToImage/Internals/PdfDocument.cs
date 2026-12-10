@@ -25,11 +25,8 @@ internal sealed class PdfDocument : IDisposable
         }
         catch
         {
-            throw;
-        }
-        finally
-        {
             this.pdfFile?.Dispose();
+            throw;
         }
     }
 
