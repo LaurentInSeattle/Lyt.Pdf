@@ -98,6 +98,24 @@ public static class PdfToImages
         return bitmaps;
     }
 
+    /// <summary> Renders all pages of a given PDF into images. </summary>
+    /// <param name="pdfStream">The PDF as a stream.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave the <paramref name="pdfStream"/> open after the PDF document is loaded; otherwise, <see langword="false"/>.</param>
+    /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
+    /// <param name="options">Additional options for PDF rendering.</param>
+    /// <returns>The rendered PDF pages as images.</returns>
+    public static async IAsyncEnumerable<SKBitmap> AllImagesAsync(this Stream pdfStream, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
+    {
+        options ??= RenderOptions.Default;
+        using var pdfDocument = PdfDocument.Load(pdfStream, password, disposeStream: false);
+        int pageCount = pdfDocument.PageSizes.Count;
+        for (int page = 0; page < pageCount; page++)
+        {
+            var bitmap = Render(pdfDocument, page, options);
+            yield return bitmap;
+        }
+    }
+
     /// <summary> Renders a selection of pages of a given PDF into images. </summary>
     /// <param name="pdfStream">The PDF as a stream.</param>
     /// <param name="pages">The specific pages to be converted.</param>
