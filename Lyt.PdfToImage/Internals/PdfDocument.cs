@@ -30,23 +30,30 @@ internal sealed class PdfDocument : IDisposable
         }
     }
 
-    public SKBitmap RenderPage(
+    public PdfFrame RenderPage(
         int page, 
         float? requestedWidth, float? requestedHeight, 
         float dpiX, float dpiY, PdfRotation rotate, 
         NativeMethods.FPDFRenderFlags flags, bool renderFormFill, 
-        SKColor backgroundColor, RectangleF? bounds, 
+        RectangleF? bounds, 
         bool withAspectRatio, bool dpiRelativeToBounds)
     {
-        SKBitmap? bitmap = null;
+        PdfFrame? bitmap = null;
         try
         {
             this.RenderPage(page, requestedWidth, requestedHeight, dpiX, dpiY, rotate, flags, renderFormFill,
-                backgroundColor, bounds, withAspectRatio, dpiRelativeToBounds,
+                bounds, withAspectRatio, dpiRelativeToBounds,
                 (width, height) =>
                 {
-                    bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
-                    return (bitmap.GetPixels(), bitmap.RowBytes);
+                    bitmap = new PdfFrame(width, height);
+                    unsafe
+                    {
+                        fixed (byte* p = bitmap.Data)
+                        {
+                            IntPtr ptr = (IntPtr)p;
+                            return (ptr, bitmap.Stride);
+                        } // Automatically unpinned here
+                    }
                 });
             return bitmap!;
         }
@@ -63,7 +70,7 @@ internal sealed class PdfDocument : IDisposable
         float dpiX, float dpiY, 
         PdfRotation rotate, NativeMethods.FPDFRenderFlags flags, 
         bool renderFormFill, 
-        SKColor backgroundColor, RectangleF? bounds, bool withAspectRatio, 
+        RectangleF? bounds, bool withAspectRatio, 
         bool dpiRelativeToBounds, 
         Func<int, int, (IntPtr Pixels, int RowBytes)> getPixels)
     {
@@ -238,7 +245,7 @@ internal sealed class PdfDocument : IDisposable
             throw new ArgumentException("The destination must provide writable BGRA pixels for the rendered page.", nameof(getPixels));
         }
 
-        RenderSubset(this.pdfFile, page, width, height, rotate, flags, renderFormFill, backgroundColor,
+        RenderSubset(this.pdfFile, page, width, height, rotate, flags, renderFormFill,
                 bounds, originalWidth, originalHeight, pixels, rowBytes);
     }
 
@@ -315,7 +322,7 @@ internal sealed class PdfDocument : IDisposable
         PdfFile file, int page, 
         float width, float height, 
         PdfRotation rotate, NativeMethods.FPDFRenderFlags flags, bool renderFormFill, 
-        SKColor backgroundColor, RectangleF? bounds, 
+        RectangleF? bounds, 
         float originalWidth, float originalHeight, 
         IntPtr pixels, int rowBytes)
     {
@@ -330,10 +337,10 @@ internal sealed class PdfDocument : IDisposable
                 throw PdfException.CreateException(error) ?? new PdfUnknownException();
             }
 
-            if (!NativeMethods.Bitmap_FillRect(handle, 0, 0, (int)width, (int)height, (uint)backgroundColor))
-            {
-                throw new InvalidOperationException("PDFium could not initialize the rendering bitmap.");
-            }
+            //if (!NativeMethods.Bitmap_FillRect(handle, 0, 0, (int)width, (int)height, backgroundColor))
+            //{
+            //    throw new InvalidOperationException("PDFium could not initialize the rendering bitmap.");
+            //}
 
             file.RenderPDFPageToBitmap(
                 page,
@@ -346,13 +353,6 @@ internal sealed class PdfDocument : IDisposable
                 flags,
                 renderFormFill
             );
-
-            // FPDFBitmap_BGRA uses straight alpha. Skia bitmaps and the worker protocol
-            // use premultiplied alpha, including tiles consumed by SKCanvas.
-            if (backgroundColor.Alpha != byte.MaxValue)
-            {
-                PremultiplyPixels(pixels, (int)width, (int)height, rowBytes);
-            }
         }
         finally
         {
@@ -362,28 +362,6 @@ internal sealed class PdfDocument : IDisposable
             }
         }
 
-    }
-
-    private static unsafe void PremultiplyPixels(IntPtr pixels, int width, int height, int rowBytes)
-    {
-        for (int y = 0; y < height; y++)
-        {
-            byte* row = (byte*)pixels + (long)y * rowBytes;
-            for (int x = 0; x < width; x++)
-            {
-                byte* pixel = row + x * 4;
-                byte alpha = pixel[3];
-
-                if (alpha == byte.MaxValue)
-                {
-                    continue;
-                }
-
-                pixel[0] = (byte)((pixel[0] * alpha + 127) / 255);
-                pixel[1] = (byte)((pixel[1] * alpha + 127) / 255);
-                pixel[2] = (byte)((pixel[2] * alpha + 127) / 255);
-            }
-        }
     }
 
     public void Dispose()

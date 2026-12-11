@@ -8,7 +8,5 @@ global using System.Drawing;
 global using System.Reflection;
 global using System.Runtime.CompilerServices;
 
-global using SkiaSharp;
-
 global using PDFtoImage.Internals;
 global using PDFtoImage.Exceptions;

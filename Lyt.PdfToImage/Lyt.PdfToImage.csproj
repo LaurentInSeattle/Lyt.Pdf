@@ -19,6 +19,5 @@
 	
 	<ItemGroup>
 		<PackageReference Include="bblanchon.PDFium.Win32" Version="161.0.8206" />
-		<PackageReference Include="SkiaSharp" Version="4.159.0" />
 	</ItemGroup>
 </Project>

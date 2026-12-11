@@ -52,10 +52,10 @@ public static class PdfToImages
     /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
     /// <param name="options">Additional options for PDF rendering.</param>
     /// <returns>The rendered PDF page as an image.</returns>
-    public static SKBitmap SingleImage(this MemoryStream pdfStream, Index page = default, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
+    public static PdfFrame SingleImage(this MemoryStream pdfStream, Index page = default, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
     {
         options ??= RenderOptions.Default;
-        SKBitmap? bitmap = null;
+        PdfFrame? bitmap = null;
         try
         {
             using var pdfDocument = PdfDocument.Load(pdfStream, password, !leaveOpen);
@@ -83,12 +83,12 @@ public static class PdfToImages
     /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
     /// <param name="options">Additional options for PDF rendering.</param>
     /// <returns>The rendered PDF pages as images.</returns>
-    public static List<SKBitmap> AllImages(this MemoryStream pdfStream, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
+    public static List<PdfFrame> AllImages(this MemoryStream pdfStream, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
     {
         options ??= RenderOptions.Default;
         using var pdfDocument = PdfDocument.Load(pdfStream, password, disposeStream: false);
         int pageCount = pdfDocument.PageSizes.Count;
-        var bitmaps = new List<SKBitmap>();
+        var bitmaps = new List<PdfFrame>();
         for (int page = 0; page < pageCount; page++)
         {
             var bitmap = Render(pdfDocument, page, options);
@@ -104,7 +104,7 @@ public static class PdfToImages
     /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
     /// <param name="options">Additional options for PDF rendering.</param>
     /// <returns>The rendered PDF pages as images.</returns>
-    public static async IAsyncEnumerable<SKBitmap> AllImagesAsync(this MemoryStream pdfStream, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
+    public static async IAsyncEnumerable<PdfFrame> AllImagesAsync(this MemoryStream pdfStream, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
     {
         options ??= RenderOptions.Default;
         using var pdfDocument = PdfDocument.Load(pdfStream, password, disposeStream: false);
@@ -123,7 +123,7 @@ public static class PdfToImages
     /// <param name="password">The password for opening the PDF. Use <see langword="null"/> if no password is needed.</param>
     /// <param name="options">Additional options for PDF rendering.</param>
     /// <returns>The rendered PDF pages as images.</returns>
-    public static List<SKBitmap> SelectedImages(this MemoryStream pdfStream, IEnumerable<int> pages, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
+    public static List<PdfFrame> SelectedImages(this MemoryStream pdfStream, IEnumerable<int> pages, bool leaveOpen = false, string? password = null, RenderOptions? options = null)
     {
         options ??= RenderOptions.Default;
         using var ownedStream = leaveOpen ? null : pdfStream;
@@ -136,7 +136,7 @@ public static class PdfToImages
             throw new ArgumentOutOfRangeException(nameof(pages), $"The page numbers must be between 0 and {pageCount - 1}. The PDF has {pageCount} pages in total.");
         }
 
-        var bitmaps = new List<SKBitmap>();
+        var bitmaps = new List<PdfFrame>();
         foreach (int page in validatedPages)
         {
             var bitmap = Render(pdfDocument, page, options);
@@ -146,8 +146,8 @@ public static class PdfToImages
         return bitmaps;
     }
 
-    private static SKBitmap Render(this PdfDocument pdfDocument, int page, RenderOptions options)
-        =>pdfDocument.RenderPage(
+    private static PdfFrame Render(this PdfDocument pdfDocument, int page, RenderOptions options)
+        => pdfDocument.RenderPage(
                 page,
                 options.Width,  
                 options.Height,
@@ -156,7 +156,6 @@ public static class PdfToImages
                 options.Rotation,
                 options.GetRenderFlags(),
                 options.WithFormFill,
-                options.BackgroundColor ?? SKColors.White,
                 options.Bounds,
                 options.WithAspectRatio,
                 options.DpiRelativeToBounds);
