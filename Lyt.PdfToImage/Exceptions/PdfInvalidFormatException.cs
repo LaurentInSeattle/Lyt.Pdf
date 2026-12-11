@@ -1,15 +1,12 @@
-﻿using static PDFtoImage.Internals.NativeMethods;
+﻿namespace PDFtoImage.Exceptions;
 
-namespace PDFtoImage.Exceptions
+using static PDFtoImage.Internals.NativeMethods;
+
+/// <summary> Thrown if the PDF format is invalid or corrupted. </summary>
+public class PdfInvalidFormatException : PdfException
 {
-    /// <summary>
-    /// Thrown if the PDF format is invalid or corrupted.
-    /// </summary>
-    public class PdfInvalidFormatException : PdfException
-    {
-        internal override FPDF_ERR Error => FPDF_ERR.FORMAT;
+    internal override FPDF_ERR Error => FPDF_ERR.FORMAT;
 
-        /// <inheritdoc/>
-        public PdfInvalidFormatException() : base("File not in PDF format or corrupted.") { }
-    }
+    /// <inheritdoc/>
+    public PdfInvalidFormatException() : base("File not in PDF format or corrupted.") { }
 }

@@ -15,7 +15,7 @@
 /// <param name="Grayscale">Specifies that the PDF should be rendered in Grayscale mode.</param>
 public record class RenderOptions
 (
-    int Dpi = 300, // The DPI scaling to use for rasterization of the PDF.
+    int Dpi = 220, // The DPI scaling to use for rasterization of the PDF.
     int? Width = null, // The width of the desired page. 
     int? Height = null, // The height of the desired page. 
     bool WithAnnotations = false, // Specifies whether annotations be rendered.
@@ -28,11 +28,14 @@ public record class RenderOptions
     bool Grayscale = false // Specifies that the PDF should be rendered in Grayscale mode.
     )
 {
+#pragma warning disable CA2211 
+    // Non-constant fields should not be visible
     public static RenderOptions Default = new();
+#pragma warning restore CA2211 
 
     /// <summary> Constructs <see cref="RenderOptions"/> with default values. </summary>
     public RenderOptions() : 
-        this(300, null, null, false, false, false, 
+        this(220, null, null, false, false, false, 
             PdfRotation.Rotate0, PdfAntiAliasing.All, 
             null, false, false) 
     { 

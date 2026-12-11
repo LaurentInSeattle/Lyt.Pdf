@@ -73,10 +73,7 @@ internal sealed class PdfDocument : IDisposable
         bool dpiRelativeToBounds, 
         Func<int, int, (IntPtr Pixels, int RowBytes)> getPixels)
     {
-        if (this.disposed)
-        {
-            throw new ObjectDisposedException(this.GetType().Name);
-        }
+        ObjectDisposedException.ThrowIf(this.disposed, this);
 
         ValidatePositiveFinite(dpi, nameof(dpi));
 
@@ -262,7 +259,8 @@ internal sealed class PdfDocument : IDisposable
 
     private static (int Width, int Height) ValidateBitmapDimensions(float width, float height)
     {
-        if (!IsFinite(width) || !IsFinite(height) || width < 1 || height < 1 ||
+        if (!IsFinite(width) || !IsFinite(height) || 
+            width < 1 || height < 1 ||
             (double)width > int.MaxValue || (double)height > int.MaxValue)
         {
             throw new ArgumentOutOfRangeException(nameof(width), "The rendered page dimensions must fit positive 32-bit pixel counts.");

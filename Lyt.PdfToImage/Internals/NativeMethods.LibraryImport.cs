@@ -146,13 +146,7 @@ internal static partial class NativeMethods
 
     private static partial class Imports
     {
-        private const string LibraryName =
-#if IOS
-        // iOS apps must not contain standalone dylibs, so pdfium is embedded as pdfium.framework instead
-        "@rpath/pdfium.framework/pdfium";
-#else
-        "pdfium";
-#endif
+        private const string LibraryName = "pdfium";
 
         [LibraryImport(LibraryName)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

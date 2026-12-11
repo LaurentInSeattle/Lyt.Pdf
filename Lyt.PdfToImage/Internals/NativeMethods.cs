@@ -10,7 +10,14 @@ internal static partial class NativeMethods
     private static readonly string LockString = string.Intern("e362349b-001d-4cb2-bf55-a71606a3e36f");
 
     /// <summary> The size of the rented buffer used for reading from streams. </summary>
-    internal const int RentedBufferSize = 64 * 1024;
+    internal const int RentedBufferSize = 128 * 1024;
+
+    // These callback structs carry no per-document state. Keep one unmanaged instance of
+    // each for the PDFium library lifetime so every FPDF_AVAIL receives a stable callback-
+    // structure address. Lazy initialization and cleanup both run while LockString is held.
+    private static IntPtr fileAvailPtr;
+
+    private static IntPtr downloadHintsPtr;
 
     public static void InitLibrary()
     {
@@ -26,16 +33,16 @@ internal static partial class NativeMethods
         {
             Imports.FPDF_DestroyLibrary();
 
-            if (_downloadHintsPtr != IntPtr.Zero)
+            if (downloadHintsPtr != IntPtr.Zero)
             {
-                Marshal.FreeHGlobal(_downloadHintsPtr);
-                _downloadHintsPtr = IntPtr.Zero;
+                Marshal.FreeHGlobal(downloadHintsPtr);
+                downloadHintsPtr = IntPtr.Zero;
             }
 
-            if (_fileAvailPtr != IntPtr.Zero)
+            if (fileAvailPtr != IntPtr.Zero)
             {
-                Marshal.FreeHGlobal(_fileAvailPtr);
-                _fileAvailPtr = IntPtr.Zero;
+                Marshal.FreeHGlobal(fileAvailPtr);
+                fileAvailPtr = IntPtr.Zero;
             }
         }
     }
@@ -55,13 +62,6 @@ internal static partial class NativeMethods
             return Imports.FPDF_GetPageCount(document);
         }
     }
-
-    // These callback structs carry no per-document state. Keep one unmanaged instance of
-    // each for the PDFium library lifetime so every FPDF_AVAIL receives a stable callback-
-    // structure address. Lazy initialization and cleanup both run while LockString is held.
-    private static IntPtr _fileAvailPtr;
-
-    private static IntPtr _downloadHintsPtr;
 
     /// <summary> Creates an availability provider over a .NET Stream. </summary>
     /// <param name="length">The validated length of the registered stream.</param>
@@ -108,24 +108,24 @@ internal static partial class NativeMethods
 
     private static IntPtr GetFileAvailPointer()
     {
-        if (_fileAvailPtr == IntPtr.Zero)
+        if (fileAvailPtr == IntPtr.Zero)
         {
             var fileAvail = new FX_FILEAVAIL(1, GetIsDataAvailCallbackPointer());
-            _fileAvailPtr = AllocateAvailabilityStruct(fileAvail);
+            fileAvailPtr = AllocateAvailabilityStruct(fileAvail);
         }
 
-        return _fileAvailPtr;
+        return fileAvailPtr;
     }
 
     private static IntPtr GetDownloadHintsPointer()
     {
-        if (_downloadHintsPtr == IntPtr.Zero)
+        if (downloadHintsPtr == IntPtr.Zero)
         {
             var hints = new FX_DOWNLOADHINTS(1, GetAddSegmentCallbackPointer());
-            _downloadHintsPtr = AllocateAvailabilityStruct(hints);
+            downloadHintsPtr = AllocateAvailabilityStruct(hints);
         }
 
-        return _downloadHintsPtr;
+        return downloadHintsPtr;
     }
 
     private static unsafe IntPtr AllocateAvailabilityStruct<T>(T value) where T : unmanaged

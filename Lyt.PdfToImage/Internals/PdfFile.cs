@@ -27,18 +27,12 @@ internal sealed class PdfFile : IDisposable
         {
             if (!this.memoryStream.CanRead)
             {
-                throw new ArgumentException("The given stream does not support reading.", nameof(stream));
-            }
-
-            if (!this.memoryStream.CanSeek)
-            {
-                throw new ArgumentException("The given stream does not support seeking.", nameof(stream));
+                throw new ArgumentException("The given memory stream is not open.", nameof(stream));
             }
 
             // Read Length only once. Besides validating the stream, this exact value is passed
             // to FPDF_FILEACCESS so custom streams cannot report a different length later.
             long length = this.memoryStream.Length;
-
             if (length > uint.MaxValue)
             {
                 if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
