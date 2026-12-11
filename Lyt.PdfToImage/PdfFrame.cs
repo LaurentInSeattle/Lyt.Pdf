@@ -3,7 +3,7 @@ namespace PDFtoImage;
 /// <summary> 
 /// Plain old data class somewhat equivalent to a Windows Bitmap for holding raw image frames 
 /// and performing basic operations.
-///                     ==>     IMPORTANT !   Always RGBA 32   <==
+///                     ==>     IMPORTANT !   Always RGBA 32 or BGRA32  <==
 /// </summary>
 public sealed class PdfFrame : IDisposable
 {
