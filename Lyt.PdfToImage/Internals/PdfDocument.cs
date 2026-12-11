@@ -33,7 +33,7 @@ internal sealed class PdfDocument : IDisposable
     public PdfFrame RenderPage(
         int page, 
         float? requestedWidth, float? requestedHeight, 
-        float dpiX, float dpiY, PdfRotation rotate, 
+        float dpi, PdfRotation rotate, 
         NativeMethods.FPDFRenderFlags flags, bool renderFormFill, 
         RectangleF? bounds, 
         bool withAspectRatio, bool dpiRelativeToBounds)
@@ -41,7 +41,7 @@ internal sealed class PdfDocument : IDisposable
         PdfFrame? bitmap = null;
         try
         {
-            this.RenderPage(page, requestedWidth, requestedHeight, dpiX, dpiY, rotate, flags, renderFormFill,
+            this.RenderPage(page, requestedWidth, requestedHeight, dpi, rotate, flags, renderFormFill,
                 bounds, withAspectRatio, dpiRelativeToBounds,
                 (width, height) =>
                 {
@@ -67,8 +67,7 @@ internal sealed class PdfDocument : IDisposable
     private void RenderPage(
         int page, 
         float? requestedWidth, float? requestedHeight, 
-        float dpiX, float dpiY, 
-        PdfRotation rotate, NativeMethods.FPDFRenderFlags flags, 
+        float dpi, PdfRotation rotate, NativeMethods.FPDFRenderFlags flags, 
         bool renderFormFill, 
         RectangleF? bounds, bool withAspectRatio, 
         bool dpiRelativeToBounds, 
@@ -79,8 +78,7 @@ internal sealed class PdfDocument : IDisposable
             throw new ObjectDisposedException(this.GetType().Name);
         }
 
-        ValidatePositiveFinite(dpiX, nameof(dpiX));
-        ValidatePositiveFinite(dpiY, nameof(dpiY));
+        ValidatePositiveFinite(dpi, nameof(dpi));
 
         if (requestedWidth.HasValue)
         {
@@ -130,24 +128,22 @@ internal sealed class PdfDocument : IDisposable
         {
             (width, height) = (height, width);
             (originalWidth, originalHeight) = (originalHeight, originalWidth);
-            (dpiX, dpiY) = (dpiY, dpiX);
         }
 
         if (correctFromDpi)
         {
-            width *= dpiX / 72f;
-            height *= dpiY / 72f;
-
-            originalWidth *= dpiX / 72f;
-            originalHeight *= dpiY / 72f;
+            width *= dpi / 72f;
+            height *= dpi / 72f;
+            originalWidth *= dpi / 72f;
+            originalHeight *= dpi / 72f;
 
             if (bounds != null)
             {
                 bounds = new RectangleF(
-                    bounds.Value.X * (dpiX / 72f),
-                    bounds.Value.Y * (dpiY / 72f),
-                    bounds.Value.Width * (dpiX / 72f),
-                    bounds.Value.Height * (dpiY / 72f)
+                    bounds.Value.X * (dpi / 72f),
+                    bounds.Value.Y * (dpi / 72f),
+                    bounds.Value.Width * (dpi / 72f),
+                    bounds.Value.Height * (dpi / 72f)
                 );
             }
         }
@@ -156,7 +152,6 @@ internal sealed class PdfDocument : IDisposable
         {
             float? boundsWidth = requestedWidth != null ? requestedWidth : null;
             float? boundsHeight = requestedHeight != null ? requestedHeight : null;
-
             if (withAspectRatio)
             {
                 AdjustForAspectRatio(ref boundsWidth, ref boundsHeight, new SizeF(bounds.Value.Width, bounds.Value.Height));
@@ -168,9 +163,7 @@ internal sealed class PdfDocument : IDisposable
             if (requestedWidth == null)
             {
                 float newWidth = boundsWidth ?? bounds.Value.Width;
-
                 float roundedWidth = (float)Math.Ceiling(newWidth);
-
                 remainderX = roundedWidth - newWidth;
                 width = roundedWidth;
             }
@@ -178,9 +171,7 @@ internal sealed class PdfDocument : IDisposable
             if (requestedHeight == null)
             {
                 float newHeight = boundsHeight ?? bounds.Value.Height;
-
                 float roundedHeight = (float)Math.Ceiling(newHeight);
-
                 remainderY = roundedHeight - newHeight;
                 height = roundedHeight;
             }
@@ -190,10 +181,8 @@ internal sealed class PdfDocument : IDisposable
                 bounds.Value.Y * (height / originalHeight),
                 bounds.Value.Width + remainderX,
                 bounds.Value.Height + remainderY);
-
             remainderX = bounds.Value.X % 1;
             remainderY = bounds.Value.Y % 1;
-
             bounds = new RectangleF(
                 bounds.Value.X,
                 bounds.Value.Y,
@@ -301,6 +290,16 @@ internal sealed class PdfDocument : IDisposable
             }
         }
 
+        static int ToRenderCoordinate(double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value) || value < int.MinValue || value > int.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), "The scaled bounds must fit PDFium's signed 32-bit coordinates.");
+            }
+
+            return (int)value;
+        }
+
         return (
             ToRenderCoordinate(bounds.HasValue ? -Math.Floor(bounds.Value.X * (originalWidth / bounds.Value.Width)) : 0),
             ToRenderCoordinate(bounds.HasValue ? -Math.Floor(bounds.Value.Y * (originalHeight / bounds.Value.Height)) : 0),
@@ -308,15 +307,6 @@ internal sealed class PdfDocument : IDisposable
             ToRenderCoordinate(bounds.HasValue ? Math.Ceiling(originalHeight * (height / bounds.Value.Height)) : Math.Ceiling(height)));
     }
 
-    private static int ToRenderCoordinate(double value)
-    {
-        if (double.IsNaN(value) || double.IsInfinity(value) || value < int.MinValue || value > int.MaxValue)
-        {
-            throw new ArgumentOutOfRangeException(nameof(value), "The scaled bounds must fit PDFium's signed 32-bit coordinates.");
-        }
-
-        return (int)value;
-    }
 
     private static void RenderSubset(
         PdfFile file, int page, 
@@ -330,29 +320,27 @@ internal sealed class PdfDocument : IDisposable
 
         try
         {
-            var renderBounds = GetRenderBounds(width, height, bounds, originalWidth, originalHeight);
             handle = NativeMethods.Bitmap_CreateEx((int)width, (int)height, NativeMethods.FPDFBitmap.BGRA, pixels, rowBytes, out var error);
             if (handle == IntPtr.Zero)
             {
                 throw PdfException.CreateException(error) ?? new PdfUnknownException();
             }
 
+            // Apparently does nothing
+            // 
             //if (!NativeMethods.Bitmap_FillRect(handle, 0, 0, (int)width, (int)height, backgroundColor))
             //{
             //    throw new InvalidOperationException("PDFium could not initialize the rendering bitmap.");
             //}
 
+            var (X, Y, Width, Height) = GetRenderBounds(width, height, bounds, originalWidth, originalHeight);
             file.RenderPDFPageToBitmap(
                 page,
                 handle,
-                renderBounds.X,
-                renderBounds.Y,
-                renderBounds.Width,
-                renderBounds.Height,
+                X, Y, Width, Height,
                 (int)rotate,
                 flags,
-                renderFormFill
-            );
+                renderFormFill);
         }
         finally
         {

@@ -152,7 +152,6 @@ public static class PdfToImages
                 options.Width,  
                 options.Height,
                 options.Dpi,
-                options.Dpi,
                 options.Rotation,
                 options.GetRenderFlags(),
                 options.WithFormFill,
