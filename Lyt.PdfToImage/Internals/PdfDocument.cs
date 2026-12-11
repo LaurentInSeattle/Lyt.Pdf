@@ -324,12 +324,10 @@ internal sealed class PdfDocument : IDisposable
                 throw PdfException.CreateException(error) ?? new PdfUnknownException();
             }
 
-            // Apparently does nothing
-            // 
-            //if (!NativeMethods.Bitmap_FillRect(handle, 0, 0, (int)width, (int)height, backgroundColor))
-            //{
-            //    throw new InvalidOperationException("PDFium could not initialize the rendering bitmap.");
-            //}
+            if (!NativeMethods.Bitmap_FillRect(handle, 0, 0, (int)width, (int)height, 0xFF_FF_FF_FF))
+            {
+                throw new InvalidOperationException("PDFium could not initialize the rendering bitmap.");
+            }
 
             var (X, Y, Width, Height) = GetRenderBounds(width, height, bounds, originalWidth, originalHeight);
             file.RenderPDFPageToBitmap(
